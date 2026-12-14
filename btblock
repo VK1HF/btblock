@@ -1,0 +1,110 @@
+#!/bin/bash
+# btblock — keep specific Bluetooth devices from connecting, for every account
+# on this Mac, without unpairing them and without turning Bluetooth off.
+#
+#   btblock list                 paired devices (✋ = blocked, ● = connected)
+#   btblock block   <name|addr>  disconnect now and keep it disconnected
+#   btblock unblock <name|addr>  allow it again (and try to reconnect)
+#   btblock toggle  <name|addr>  block if allowed, unblock if blocked
+#   btblock status               blocked devices + watcher state
+#
+# <name> is any part of the device name, any case, e.g. "bose" or "buds".
+# The block list is shared by all accounts. First run: sudo btblock-setup
+
+set -u
+BLUEUTIL="$(command -v blueutil)"
+for p in /opt/homebrew/bin/blueutil /usr/local/bin/blueutil; do [ -n "$BLUEUTIL" ] || { [ -x "$p" ] && BLUEUTIL="$p"; }; done
+SHARE="/Library/Application Support/btblock"
+BLOCKLIST="$SHARE/blocked"            # one address per line, shared
+PLUGINS="$SHARE/swiftbar"
+WATCHER="com.btblock.watcher"
+LOG="$HOME/Library/Logs/btblock.log"
+INTERVAL=3
+
+die() { echo "btblock: $*" >&2; exit 1; }
+usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; }
+case "${1:-}" in help|-h|--help) usage; exit 0;; esac
+[ -n "$BLUEUTIL" ] && [ -x "$BLUEUTIL" ] || die "blueutil not found (brew install blueutil)"
+[ -f "$BLOCKLIST" ] || die "not set up yet: run 'sudo btblock-setup'"
+
+resolve() {
+  local q="$1" matches
+  if [[ "$q" =~ ^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$ ]]; then
+    echo "$q" | tr 'A-F:' 'a-f-'; return
+  fi
+  matches=$("$BLUEUTIL" --paired --format json | /usr/bin/python3 -c '
+import json,sys
+q=sys.argv[1].lower()
+for d in json.load(sys.stdin):
+    if q in (d.get("name") or "").lower(): print(d["address"]+"\t"+d["name"])
+' "$q")
+  [ -n "$matches" ] || die "no paired device matches '$q'"
+  if [ "$(echo "$matches" | wc -l)" -gt 1 ]; then
+    echo "btblock: '$q' matches more than one device:" >&2
+    echo "$matches" | sed 's/^/  /' >&2; exit 1
+  fi
+  echo "${matches%%$'\t'*}"
+}
+
+name_of() { "$BLUEUTIL" --info "$1" 2>/dev/null | sed -n 's/.*name: "\(.*\)".*/\1/p'; }
+is_blocked() { grep -qix "$1" "$BLOCKLIST"; }
+log() { mkdir -p "$(dirname "$LOG")"; echo "$(date '+%F %T') $*" >> "$LOG"; }
+
+cmd="${1:-list}"; shift || true
+case "$cmd" in
+  list|ls)
+    "$BLUEUTIL" --paired --format json | /usr/bin/python3 -c '
+import json,sys
+blocked={l.strip().lower() for l in open(sys.argv[1]) if l.strip()}
+for d in json.load(sys.stdin):
+    mark=("✋" if d["address"] in blocked else "  ")+(" ●" if d.get("connected") else "  ")
+    print(mark + "  " + d["address"] + "  " + (d.get("name") or "?"))
+' "$BLOCKLIST"
+    ;;
+  block)
+    [ $# -ge 1 ] || die "usage: btblock block <name|addr>"
+    addr=$(resolve "$*") || exit 1
+    is_blocked "$addr" || echo "$addr" >> "$BLOCKLIST"
+    "$BLUEUTIL" --disconnect "$addr" 2>/dev/null
+    log "blocked $addr"; echo "Blocked: $(name_of "$addr") ($addr)"
+    ;;
+  unblock)
+    [ $# -ge 1 ] || die "usage: btblock unblock <name|addr>"
+    addr=$(resolve "$*") || exit 1
+    rest=$(grep -vix "$addr" "$BLOCKLIST")
+    if [ -n "$rest" ]; then printf '%s\n' "$rest" > "$BLOCKLIST"; else : > "$BLOCKLIST"; fi
+    log "unblocked $addr"; echo "Unblocked: $(name_of "$addr") ($addr)"
+    "$BLUEUTIL" --connect "$addr" 2>/dev/null && echo "Connected." \
+      || echo "(Not connected now — it will connect normally when it's on and in range.)"
+    ;;
+  toggle)
+    [ $# -ge 1 ] || die "usage: btblock toggle <name|addr>"
+    addr=$(resolve "$*") || exit 1
+    if is_blocked "$addr"; then exec "$0" unblock "$addr"; else exec "$0" block "$addr"; fi
+    ;;
+  status)
+    if [ -s "$BLOCKLIST" ]; then
+      echo "Blocked (all accounts):"
+      while read -r a; do [ -n "$a" ] && echo "  $(name_of "$a") ($a)"; done < "$BLOCKLIST"
+    else echo "Nothing blocked."; fi
+    launchctl print "gui/$(id -u)/$WATCHER" >/dev/null 2>&1 \
+      && echo "Watcher: running" || echo "Watcher: stopped"
+    ;;
+  watch)        # run by launchd in every logged-in account
+    log "watcher started"
+    while true; do
+      while read -r a; do
+        [ -n "$a" ] || continue
+        if [ "$("$BLUEUTIL" --is-connected "$a" 2>/dev/null)" = "1" ]; then
+          "$BLUEUTIL" --disconnect "$a" && log "disconnected $a"
+        fi
+      done < "$BLOCKLIST"
+      sleep "$INTERVAL"
+    done
+    ;;
+  menubar)      # run by launchd at each login: point SwiftBar at the shared menu
+    defaults write com.ameba.SwiftBar PluginDirectory "$PLUGINS"
+    open -g -a SwiftBar
+    ;;
+  *) usage; exit 1 ;;
+esac
