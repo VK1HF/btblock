@@ -1,10 +1,5 @@
 #!/usr/bin/python3
-# <swiftbar.hideAbout>true</swiftbar.hideAbout>
-# <swiftbar.hideRunInTerminal>true</swiftbar.hideRunInTerminal>
-# <swiftbar.hideLastUpdated>true</swiftbar.hideLastUpdated>
-# <swiftbar.hideDisablePlugin>true</swiftbar.hideDisablePlugin>
-# <swiftbar.hideSwiftBar>false</swiftbar.hideSwiftBar>
-# Menu-bar front end for ~/bin/btblock
+# btblock-menu: prints the SwiftBar menu for btblock (run by the plugin stub)
 import json, os, subprocess
 
 HOME = os.path.expanduser("~")

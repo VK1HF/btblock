@@ -15,18 +15,30 @@ BLUEUTIL=""; for p in /opt/homebrew/bin/blueutil /usr/local/bin/blueutil; do [ -
 
 mkdir -p "$SHARE/swiftbar"; chmod 755 "$SHARE" "$SHARE/swiftbar"
 case "$SRC" in
-  */Cellar/btblock/*)   # Homebrew: link to the stable opt path so 'brew upgrade' updates everyone
-    OPT="${SRC%%/Cellar/*}/opt/btblock/libexec"
-    echo "• Linking to Homebrew's copy ($OPT)"
-    ln -sfn "$OPT/btblock" "$RUN"
-    ln -sfn "$OPT/btblock.5s.py" "$SHARE/swiftbar/btblock.5s.py" ;;
+  */Cellar/*|*/Caskroom/*)   # Homebrew: link to its stable bin links so 'brew upgrade' updates everyone
+    BIN="${SRC%%/Cellar/*}"; BIN="${BIN%%/Caskroom/*}/bin"
+    echo "• Linking to Homebrew's copy in $BIN"
+    ln -sfn "$BIN/btblock" "$RUN"
+    ln -sfn "$BIN/btblock-menu" "$SHARE/btblock-menu" ;;
   *)
     echo "• Copying from $SRC"
     install -m 755 -o root -g wheel "$SRC/btblock" "$RUN"
-    install -m 755 -o root -g wheel "$SRC/btblock.5s.py" "$SHARE/swiftbar/btblock.5s.py"
-    # command-line access when not installed by Homebrew
+    install -m 755 -o root -g wheel "$SRC/btblock-menu" "$SHARE/btblock-menu"
     if [ ! -e /usr/local/bin/btblock ]; then mkdir -p /usr/local/bin; ln -s "$RUN" /usr/local/bin/btblock; fi ;;
 esac
+xattr -d com.apple.quarantine "$SRC"/* 2>/dev/null || true
+
+# SwiftBar plugin: a fixed stub that runs the menu script
+rm -f "$SHARE/swiftbar/btblock.5s.py"
+cat > "$SHARE/swiftbar/btblock.5s.sh" <<'STUB'
+#!/bin/bash
+# <swiftbar.hideAbout>true</swiftbar.hideAbout>
+# <swiftbar.hideRunInTerminal>true</swiftbar.hideRunInTerminal>
+# <swiftbar.hideLastUpdated>true</swiftbar.hideLastUpdated>
+# <swiftbar.hideDisablePlugin>true</swiftbar.hideDisablePlugin>
+exec "/Library/Application Support/btblock/btblock-menu"
+STUB
+chmod 755 "$SHARE/swiftbar/btblock.5s.sh"
 
 # Earlier test versions left a plain copy here; Homebrew's own link is left alone.
 if [ -f /usr/local/bin/btblock ] && [ ! -L /usr/local/bin/btblock ] && grep -q '^# btblock' /usr/local/bin/btblock; then

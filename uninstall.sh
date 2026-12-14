@@ -1,6 +1,6 @@
 #!/bin/bash
 # btblock-remove: turn btblock off for every account and delete the shared list.
-# Run:  sudo btblock-remove        (then  brew uninstall btblock  if you like)
+# Run:  sudo btblock-remove        (then  brew uninstall --cask btblock  if you like)
 set -u
 [ "$(id -u)" = 0 ] || { echo "Run with sudo: sudo $(basename "$0")"; exit 1; }
 SHARE="/Library/Application Support/btblock"

@@ -7,9 +7,8 @@ A menu-bar icon lists your devices; click one to block or allow it. It works for
 ## Install
 
 ```bash
-brew install vk1hf/tap/btblock
-brew install --cask swiftbar      # for the menu-bar icon
-sudo btblock-setup                # turn it on for all accounts
+brew install --cask vk1hf/tap/btblock   # also installs blueutil and SwiftBar
+sudo btblock-setup                      # turn it on for all accounts
 ```
 
 The first time, macOS may ask to allow Bluetooth access. Each account allows it once.
@@ -34,6 +33,6 @@ It only acts while someone is logged in. Headphones can't connect before then an
 ## Update / remove
 
 ```bash
-brew upgrade btblock                       # all accounts pick it up
-sudo btblock-remove && brew uninstall btblock
+brew upgrade --cask btblock                 # all accounts pick it up
+sudo btblock-remove && brew uninstall --cask btblock
 ```
